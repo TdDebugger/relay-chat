@@ -1,4 +1,4 @@
-import { createChatServer } from "./server";
+import { createChatServer } from "./src/server";
 
 const PORT = Number(process.env.PORT ?? 4000);
 const { httpServer } = createChatServer();
