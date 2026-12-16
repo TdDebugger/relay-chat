@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Relay-Chat | Real-Time Rooms</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background: #0f172a;
+            color: #e2e8f0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            background: #1e293b;
+            padding: 12px 20px;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        header h1 {
+            font-size: 1.1rem;
+            color: #38bdf8;
+            margin-right: auto;
+        }
+
+        input,
+        select,
+        button {
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid #334155;
+            background: #0f172a;
+            color: #f8fafc;
+            font-size: 0.9rem;
+        }
+
+        button {
+            background: #0284c7;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #0369a1;
+        }
+
+        .layout {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        aside {
+            width: 220px;
+            background: #1e293b;
+            border-right: 1px solid #334155;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        aside h2 {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+        }
+
+        #user-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        #user-list li {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #22c55e;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #messages {
+            flex: 1;
+            padding: 16px 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .msg {
+            background: #1e293b;
+            padding: 10px 14px;
+            border-radius: 8px;
+            max-width: 75%;
+        }
+
+        .msg .meta {
+            font-size: 0.75rem;
+            color: #38bdf8;
+            margin-bottom: 4px;
+        }
+
+        .notice {
+            font-size: 0.8rem;
+            color: #94a3b8;
+            font-style: italic;
+            text-align: center;
+        }
+
+        #typing {
+            height: 22px;
+            padding: 0 20px;
+            font-size: 0.8rem;
+            color: #94a3b8;
+        }
+
+        form {
+            display: flex;
+            gap: 10px;
+            padding: 12px 20px;
+            background: #1e293b;
+            border-top: 1px solid #334155;
+        }
+
+        form input {
+            flex: 1;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>Relay-Chat</h1>
+        <input id="username" placeholder="Your name" value="DevUser" maxlength="24" />
+        <select id="room">
+            <option value="general">#general</option>
+            <option value="dsa-prep">#dsa-prep</option>
+            <option value="system-design">#system-design</option>
+        </select>
+        <button id="join-btn" type="button">Join Room</button>
+    </header>
+
+    <div class="layout">
+        <aside>
+            <h2 id="room-title">Online in #general</h2>
+            <ul id="user-list"></ul>
+        </aside>
+
+        <main>
+            <div id="messages"></div>
+            <div id="typing"></div>
+            <form id="chat-form">
+                <input id="msg-input" placeholder="Type a message..." autocomplete="off" />
+                <button type="submit">Send</button>
+            </form>
+        </main>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const usernameEl = document.getElementById("username");
+        const roomEl = document.getElementById("room");
+        const joinBtn = document.getElementById("join-btn");
+        const roomTitle = document.getElementById("room-title");
+        const userList = document.getElementById("user-list");
+        const messagesEl = document.getElementById("messages");
+        const typingEl = document.getElementById("typing");
+        const form = document.getElementById("chat-form");
+        const input = document.getElementById("msg-input");
+
+        let typingTimeout;
+
+        function joinCurrentRoom() {
+            messagesEl.innerHTML = "";
+            typingEl.textContent = "";
+            socket.emit("join_room", {
+                username: usernameEl.value.trim() || "Guest",
+                room: roomEl.value,
+            });
+        }
+
+        function appendMessage(msg) {
+            const card = document.createElement("div");
+            card.className = "msg";
+
+            const meta = document.createElement("div");
+            meta.className = "meta";
+            const time = new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+            meta.textContent = `${msg.sender} • ${time}`;
+
+            const body = document.createElement("div");
+            body.textContent = msg.text;
+
+            card.appendChild(meta);
+            card.appendChild(body);
+            messagesEl.appendChild(card);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        function appendNotice(text) {
+            const div = document.createElement("div");
+            div.className = "notice";
+            div.textContent = text;
+            messagesEl.appendChild(div);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        socket.on("room_history", ({ room, messages }) => {
+            roomTitle.textContent = `Online in #${room}`;
+            messages.forEach(appendMessage);
+        });
+
+        socket.on("room_users", ({ room, users }) => {
+            roomTitle.textContent = `Online in #${room} (${users.length})`;
+            userList.innerHTML = "";
+            users.forEach((name) => {
+                const li = document.createElement("li");
+                const dot = document.createElement("span");
+                dot.className = "dot";
+                li.appendChild(dot);
+                li.appendChild(document.createTextNode(name));
+                userList.appendChild(li);
+            });
+        });
+
+        socket.on("receive_message", appendMessage);
+        socket.on("system_notice", appendNotice);
+
+        socket.on("user_typing", ({ username, isTyping }) => {
+            typingEl.textContent = isTyping ? `${username} is typing...` : "";
+        });
+
+        joinBtn.addEventListener("click", joinCurrentRoom);
+        roomEl.addEventListener("change", joinCurrentRoom);
+
+        input.addEventListener("input", () => {
+            socket.emit("typing", { isTyping: true });
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => {
+                socket.emit("typing", { isTyping: false });
+            }, 1200);
+        });
+
+        form.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const text = input.value.trim();
+            if (!text) return;
+            socket.emit("send_message", { text });
+            socket.emit("typing", { isTyping: false });
+            input.value = "";
+        });
+
+        joinCurrentRoom();
+    </script>
+</body>
+
+</html>

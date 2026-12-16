@@ -4,7 +4,9 @@
   "description": "ature-Focused:Real-time multi-room messaging engine featuring dynamic room creation, live user presence, typing indicators, and persistent message history over full-duplex WebSockets.",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "test": "vitest run"
   },
   "repository": {
     "type": "git",
